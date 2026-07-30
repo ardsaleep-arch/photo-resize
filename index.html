@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo Resize for Facebook</title>
+<style>
+  :root {
+    --bg:        #f4f5f7;
+    --panel:     #ffffff;
+    --panel-2:   #fafbfc;
+    --border:    #dfe3e8;
+    --text:      #16191d;
+    --muted:     #6b7280;
+    --accent:    #1877f2;
+    --accent-fg: #ffffff;
+    --ok:        #0f9d58;
+    --err:       #d93025;
+    --err-bg:    #fdecea;
+    --shadow:    0 1px 2px rgba(0,0,0,.06), 0 4px 14px rgba(0,0,0,.05);
+    --radius:    12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:      #15171a;
+      --panel:   #1e2125;
+      --panel-2: #24282d;
+      --border:  #33383f;
+      --text:    #e8eaed;
+      --muted:   #9aa2ad;
+      --ok:      #4ade80;
+      --err:     #ff6b5e;
+      --err-bg:  #3a1d1a;
+      --shadow:  0 1px 2px rgba(0,0,0,.3), 0 4px 14px rgba(0,0,0,.25);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Thai",
+          "Leelawadee UI", Tahoma, Roboto, sans-serif;
+    padding: 24px 16px 64px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; }
+
+  header { margin-bottom: 20px; }
+  h1 { font-size: 24px; margin: 0 0 6px; letter-spacing: -.01em; }
+  .sub { color: var(--muted); font-size: 14px; margin: 0; }
+  .privacy {
+    display: inline-flex; align-items: center; gap: 6px;
+    margin-top: 10px; padding: 4px 10px;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 999px; font-size: 12.5px; color: var(--muted);
+  }
+
+  /* ---------- drop zone ---------- */
+  #drop {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    background: var(--panel);
+    padding: 40px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+    user-select: none;
+  }
+  #drop:hover { border-color: var(--accent); }
+  #drop.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
+  #drop .big { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+  #drop .small { font-size: 13px; color: var(--muted); }
+  #drop svg { width: 34px; height: 34px; stroke: var(--muted); margin-bottom: 10px; }
+  #file { display: none; }
+
+  /* ---------- settings ---------- */
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 16px 18px;
+    margin-top: 16px;
+  }
+  .rows { display: flex; flex-wrap: wrap; gap: 18px 28px; align-items: flex-end; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field > label { font-size: 12.5px; color: var(--muted); font-weight: 500; }
+  select, input[type=number] {
+    font: inherit; font-size: 14px;
+    background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 9px; min-width: 110px;
+  }
+  input[type=number] { width: 92px; min-width: 0; }
+  input[type=range] { width: 150px; accent-color: var(--accent); }
+  .slider-row { display: flex; align-items: center; gap: 10px; }
+  .slider-row output { font-variant-numeric: tabular-nums; font-size: 14px; min-width: 28px; }
+  .checks { display: flex; flex-direction: column; gap: 9px; margin-top: 16px; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 14px; flex-wrap: wrap; }
+  .check input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
+  .hint { font-size: 12.5px; color: var(--muted); margin: 4px 0 0 24px; }
+  .hidden { display: none !important; }
+
+  /* ---------- toolbar ---------- */
+  .toolbar {
+    display: flex; align-items: center; gap: 10px;
+    margin-top: 16px; flex-wrap: wrap;
+  }
+  .toolbar .summary { color: var(--muted); font-size: 13.5px; margin-right: auto; }
+  button {
+    font: inherit; font-size: 14px; font-weight: 600;
+    border-radius: 8px; padding: 8px 15px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    transition: filter .12s, opacity .12s;
+  }
+  button:hover:not(:disabled) { filter: brightness(.97); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+  button.small { font-size: 13px; padding: 5px 11px; font-weight: 500; }
+
+  /* ---------- progress ---------- */
+  #progress { margin-top: 14px; }
+  .bar { height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .18s; }
+  #progress .label { font-size: 13px; color: var(--muted); margin-top: 6px; }
+
+  /* ---------- cards ---------- */
+  #list { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+  .card {
+    display: flex; align-items: center; gap: 14px;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 10px 14px 10px 10px;
+    box-shadow: var(--shadow);
+  }
+  .thumb {
+    width: 64px; height: 64px; flex: none; border-radius: 8px;
+    background: var(--panel-2); border: 1px solid var(--border);
+    overflow: hidden; display: flex; align-items: center; justify-content: center;
+  }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .spinner {
+    width: 20px; height: 20px; border-radius: 50%;
+    border: 2.5px solid var(--border); border-top-color: var(--accent);
+    animation: spin .7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .meta { min-width: 0; flex: 1; }
+  .name {
+    font-weight: 600; font-size: 14px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .dims {
+    font-size: 13px; color: var(--muted); margin-top: 3px;
+    font-variant-numeric: tabular-nums;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
+  }
+  .dims .to { color: var(--text); }
+  .badge {
+    background: color-mix(in srgb, var(--ok) 15%, transparent);
+    color: var(--ok); border-radius: 999px;
+    padding: 1px 8px; font-size: 12px; font-weight: 600;
+  }
+  .badge.up { background: var(--panel-2); color: var(--muted); }
+  .card.error { background: var(--err-bg); border-color: color-mix(in srgb, var(--err) 35%, var(--border)); }
+  .card.error .dims { color: var(--err); }
+
+  footer { margin-top: 28px; color: var(--muted); font-size: 12.5px; text-align: center; }
+
+  @media (max-width: 560px) {
+    body { padding: 16px 12px 48px; }
+    .rows { gap: 14px 20px; }
+    .card { padding: 9px; gap: 10px; }
+    .thumb { width: 52px; height: 52px; }
+    .card .actions button { padding: 6px 10px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>Photo Resize for Facebook</h1>
+    <p class="sub">ย่อรูปจาก iPhone ให้พอดีกับที่ Facebook รองรับ ก่อนอัพโหลด — รองรับไฟล์ HEIC</p>
+    <span class="privacy">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+           stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      ประมวลผลในเครื่องคุณทั้งหมด ไม่มีการอัพโหลดรูปไปที่ใด
+    </span>
+  </header>
+
+  <div id="drop" tabindex="0" role="button" aria-label="เลือกหรือลากรูปมาวาง">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v13"/>
+    </svg>
+    <div class="big">ลากรูปมาวางที่นี่ หรือคลิกเพื่อเลือกไฟล์</div>
+    <div class="small">รองรับ HEIC · JPEG · PNG · WebP — เลือกได้ทีละหลายรูป (วางด้วย Ctrl+V ก็ได้)</div>
+  </div>
+  <input type="file" id="file" multiple accept="image/*,.heic,.heif,.HEIC,.HEIF">
+
+  <div class="panel">
+    <div class="rows">
+      <div class="field">
+        <label for="longEdge">ด้านยาวสุด</label>
+        <select id="longEdge">
+          <option value="2048" selected>2048 px (แนะนำสำหรับ Facebook)</option>
+          <option value="1440">1440 px</option>
+          <option value="1080">1080 px</option>
+          <option value="custom">กำหนดเอง…</option>
+        </select>
+      </div>
+      <div class="field hidden" id="customWrap">
+        <label for="customEdge">ระบุ px</label>
+        <input type="number" id="customEdge" min="200" max="8000" step="16" value="2048">
+      </div>
+      <div class="field">
+        <label for="quality">คุณภาพ JPEG</label>
+        <div class="slider-row">
+          <input type="range" id="quality" min="50" max="95" step="1" value="85">
+          <output id="qualityOut">85</output>
+        </div>
+      </div>
+    </div>
+
+    <div class="checks">
+      <label class="check">
+        <input type="checkbox" id="p3" checked>
+        แปลงสี Display P3 → sRGB สำหรับไฟล์ HEIC
+      </label>
+      <div class="hint">รูปจากกล้อง iPhone เป็น Display P3 ถ้าไม่แปลง สีจะอิ่มเกินจริงบน Facebook</div>
+
+      <label class="check">
+        <input type="checkbox" id="limitOn">
+        จำกัดขนาดไฟล์ไม่เกิน
+        <input type="number" id="limitKB" value="1000" min="50" max="20000" step="50" disabled>
+        KB
+      </label>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <span class="summary" id="summary"></span>
+    <button class="small" id="clear" disabled>ล้างรายการ</button>
+    <button class="primary" id="zip" disabled>ดาวน์โหลดทั้งหมด (.zip)</button>
+  </div>
+
+  <div id="progress" class="hidden">
+    <div class="bar"><i id="barFill"></i></div>
+    <div class="label" id="progressLabel"></div>
+  </div>
+
+  <div id="list"></div>
+
+  <footer>EXIF ทั้งหมดรวมถึงพิกัด GPS จะถูกลบออกจากไฟล์ผลลัพธ์โดยอัตโนมัติ</footer>
+</div>
+
+<script>
+"use strict";
+
+/* =========================================================================
+   Config
+   ========================================================================= */
+const LIBHEIF_URL = "https://cdn.jsdelivr.net/npm/libheif-js@1.19.8/libheif-wasm/libheif-bundle.js";
+const JSZIP_URL   = "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js";
+
+/* =========================================================================
+   Lazy script loading — nothing is fetched until actually needed, so the
+   JPEG-only path works fully offline.
+   ========================================================================= */
+const _scripts = new Map();
+function loadScript(url) {
+  if (_scripts.has(url)) return _scripts.get(url);
+  const p = new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = url;
+    s.onload = () => resolve();
+    s.onerror = () => { _scripts.delete(url); reject(new Error("โหลดไลบรารีไม่สำเร็จ — ต้องต่ออินเทอร์เน็ตครั้งแรกที่ใช้")); };
+    document.head.appendChild(s);
+  });
+  _scripts.set(url, p);
+  return p;
+}
+
+/* =========================================================================
+   Format sniffing — file.type is unreliable for .heic on Windows, so read
+   the magic bytes instead.
+   ========================================================================= */
+const HEIF_BRANDS = new Set(["heic","heix","hevc","hevx","heim","heis","hevm","hevs","mif1","msf1"]);
+
+async function sniff(file) {
+  const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+  if (head.length < 12) return "unknown";
+  if (head[0] === 0xFF && head[1] === 0xD8) return "jpeg";
+  if (head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4E && head[3] === 0x47) return "png";
+  if (head[0] === 0x47 && head[1] === 0x49 && head[2] === 0x46) return "gif";
+  const box = String.fromCharCode(head[4], head[5], head[6], head[7]);
+  if (box === "ftyp") {
+    const brand = String.fromCharCode(head[8], head[9], head[10], head[11]).toLowerCase();
+    if (HEIF_BRANDS.has(brand)) return "heic";
+    if (brand === "avif" || brand === "avis") return "avif";
+  }
+  if (String.fromCharCode(head[0],head[1],head[2],head[3]) === "RIFF" &&
+      String.fromCharCode(head[8],head[9],head[10],head[11]) === "WEBP") return "webp";
+  return "unknown";
+}
+
+/* =========================================================================
+   Display P3 -> sRGB
+   libheif hands back raw pixels with no colour management, so P3 values would
+   be rendered as if they were sRGB (over-saturated). Convert explicitly.
+   Applied AFTER downscaling: same result to the eye, ~60x fewer pixels.
+   ========================================================================= */
+const TO_LINEAR = new Float32Array(256);
+for (let i = 0; i < 256; i++) {
+  const c = i / 255;
+  TO_LINEAR[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+// Reverse LUT: linear [0,1] -> 8-bit sRGB. 8192 steps keeps error under 1/255.
+const FROM_LINEAR_N = 8192;
+const FROM_LINEAR = new Uint8Array(FROM_LINEAR_N + 1);
+for (let i = 0; i <= FROM_LINEAR_N; i++) {
+  const c = i / FROM_LINEAR_N;
+  const s = c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+  FROM_LINEAR[i] = Math.round(Math.min(1, Math.max(0, s)) * 255);
+}
+function encodeLinear(v) {
+  if (v <= 0) return 0;
+  if (v >= 1) return 255;
+  return FROM_LINEAR[(v * FROM_LINEAR_N + 0.5) | 0];
+}
+
+// linear Display P3 -> linear sRGB (both D65), CSS Color 4 matrix
+const M = [
+   1.2249401762805756, -0.2249401762805756,  0.0000000000000000,
+  -0.0420569547346539,  1.0420569547346540,  0.0000000000000000,
+  -0.0196376655104689, -0.0786361771334493,  1.0982738426439182
+];
+
+function p3ToSrgbInPlace(data) {
+  for (let i = 0; i < data.length; i += 4) {
+    const r = TO_LINEAR[data[i]], g = TO_LINEAR[data[i + 1]], b = TO_LINEAR[data[i + 2]];
+    data[i]     = encodeLinear(M[0] * r + M[1] * g + M[2] * b);
+    data[i + 1] = encodeLinear(M[3] * r + M[4] * g + M[5] * b);
+    data[i + 2] = encodeLinear(M[6] * r + M[7] * g + M[8] * b);
+  }
+}
+
+/* =========================================================================
+   Canvas helpers
+   ========================================================================= */
+function makeCanvas(w, h) {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  return c;
+}
+// Free the backing store immediately — a 48MP canvas holds ~195MB.
+function releaseCanvas(c) { if (c) { c.width = 0; c.height = 0; } }
+
+function drawScaled(src, dw, dh) {
+  const c = makeCanvas(dw, dh);
+  const ctx = c.getContext("2d");
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(src, 0, 0, dw, dh);
+  return c;
+}
+
+/**
+ * Downscale in steps of at most 2x. Firefox ignores createImageBitmap's
+ * resizeQuality entirely and one-shot drawImage aliases badly, so do it by
+ * hand — identical results in every browser.
+ * Never upscales.
+ */
+function downscale(src, sw, sh, targetLong) {
+  const longEdge = Math.max(sw, sh);
+  if (longEdge <= targetLong) return { canvas: drawScaled(src, sw, sh), w: sw, h: sh };
+
+  const scale = targetLong / longEdge;
+  const tw = Math.max(1, Math.round(sw * scale));
+  const th = Math.max(1, Math.round(sh * scale));
+
+  let cur = src, cw = sw, ch = sh, owned = null;
+  while (cw > tw * 2 && ch > th * 2) {
+    const nw = Math.max(tw, cw >> 1);
+    const nh = Math.max(th, ch >> 1);
+    const next = drawScaled(cur, nw, nh);
+    releaseCanvas(owned);
+    cur = next; owned = next; cw = nw; ch = nh;
+  }
+  const out = drawScaled(cur, tw, th);
+  releaseCanvas(owned);
+  return { canvas: out, w: tw, h: th };
+}
+
+/* =========================================================================
+   Decoding
+   ========================================================================= */
+let _heif = null;
+async function getLibheif() {
+  if (_heif) return _heif;
+  await loadScript(LIBHEIF_URL);
+  let lib = window.libheif;
+  if (!lib) throw new Error("โหลด libheif ไม่สำเร็จ");
+  // The bundle normally exposes HeifDecoder directly, but tolerate the
+  // emscripten module-factory shape too.
+  if (!lib.HeifDecoder && typeof lib === "function") lib = await lib();
+  if (!lib || !lib.HeifDecoder) throw new Error("ไม่พบ HeifDecoder ใน libheif");
+  _heif = lib;
+  return lib;
+}
+
+/** Decode HEIC to a full-resolution canvas. */
+async function decodeHeic(file) {
+  const lib = await getLibheif();
+  const buf = new Uint8Array(await file.arrayBuffer());
+
+  const decoder = new lib.HeifDecoder();
+  const images = decoder.decode(buf);
+  if (!images || !images.length) throw new Error("ไม่พบภาพในไฟล์ HEIC");
+
+  const image = images[0];
+  const w = image.get_width(), h = image.get_height();
+  if (!w || !h) throw new Error("ขนาดภาพใน HEIC ไม่ถูกต้อง");
+
+  const canvas = makeCanvas(w, h);
+  const ctx = canvas.getContext("2d");
+  const imageData = ctx.createImageData(w, h);
+
+  try {
+    await new Promise((resolve, reject) => {
+      image.display(imageData, (out) => out ? resolve() : reject(new Error("ถอดรหัส HEIC ไม่สำเร็จ")));
+    });
+    ctx.putImageData(imageData, 0, 0);
+  } catch (e) {
+    releaseCanvas(canvas);
+    throw e;
+  } finally {
+    // Release every image in the file, not just the first.
+    for (const img of images) { try { img.free && img.free(); } catch (_) {} }
+  }
+
+  return { canvas, w, h, isP3: true };
+}
+
+/** Decode anything the browser handles natively. */
+async function decodeNative(file) {
+  // imageOrientation:'from-image' applies the EXIF rotation; without it
+  // portrait iPhone shots come out sideways. The browser also colour-manages
+  // the ICC profile to sRGB here, so no manual conversion is needed.
+  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+  return { bitmap: bmp, w: bmp.width, h: bmp.height, isP3: false };
+}
+
+/* =========================================================================
+   Encoding
+   ========================================================================= */
+function toBlob(canvas, quality) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(b => b ? resolve(b) : reject(new Error("เข้ารหัส JPEG ไม่สำเร็จ")), "image/jpeg", quality);
+  });
+}
+
+const QUALITY_FLOOR = 0.45;   // below this JPEG artifacts get ugly
+const EDGE_FLOOR    = 400;    // never shrink a photo smaller than this
+
+/** Highest quality at or below `quality` that fits the cap, else the floor. */
+async function searchQuality(canvas, quality, limitBytes) {
+  const first = await toBlob(canvas, quality);
+  if (!limitBytes || first.size <= limitBytes) return first;
+
+  let lo = QUALITY_FLOOR, hi = quality, best = null;
+  for (let i = 0; i < 6; i++) {
+    const mid = (lo + hi) / 2;
+    const b = await toBlob(canvas, mid);
+    if (b.size <= limitBytes) { best = b; lo = mid; } else { hi = mid; }
+  }
+  // Nothing in range fit — fall back to the floor and let the caller shrink.
+  return best || await toBlob(canvas, QUALITY_FLOOR);
+}
+
+/**
+ * Encode to JPEG, honouring a size cap. Quality is traded first; if even
+ * QUALITY_FLOOR overshoots, the image is scaled down and retried — a cap the
+ * user set has to actually be met, not approximated.
+ * Returns the final blob together with the dimensions it was encoded at.
+ */
+async function encodeJpeg(canvas, quality, limitBytes) {
+  let cur = canvas, owned = null;
+  let w = canvas.width, h = canvas.height;
+  try {
+    for (let attempt = 0; ; attempt++) {
+      const blob = await searchQuality(cur, quality, limitBytes);
+      if (!limitBytes || blob.size <= limitBytes || attempt >= 5)
+        return { blob, w, h };
+
+      const longEdge = Math.max(w, h);
+      if (longEdge <= EDGE_FLOOR) return { blob, w, h };
+
+      // JPEG size tracks pixel count, so sqrt(target/actual) is a good step.
+      let f = Math.max(0.55, Math.min(0.9, Math.sqrt(limitBytes / blob.size) * 0.97));
+      f = Math.max(f, EDGE_FLOOR / longEdge);          // keep aspect, respect floor
+      const nw = Math.max(1, Math.round(w * f));
+      const nh = Math.max(1, Math.round(h * f));
+      if (nw >= w && nh >= h) return { blob, w, h };   // can't shrink further
+
+      const next = drawScaled(cur, nw, nh);
+      releaseCanvas(owned);
+      cur = next; owned = next; w = nw; h = nh;
+    }
+  } finally {
+    releaseCanvas(owned);
+  }
+}
+
+/* =========================================================================
+   Per-image pipeline
+   ========================================================================= */
+async function processFile(file, settings) {
+  const kind = await sniff(file);
+  let decoded = null, source = null, srcCanvas = null, bitmap = null;
+
+  if (kind === "heic") {
+    decoded = await decodeHeic(file);
+    srcCanvas = decoded.canvas;
+    source = srcCanvas;
+  } else if (kind === "jpeg" || kind === "png" || kind === "webp" || kind === "gif" || kind === "avif") {
+    decoded = await decodeNative(file);
+    bitmap = decoded.bitmap;
+    source = bitmap;
+  } else {
+    throw new Error("ไม่รองรับไฟล์ชนิดนี้");
+  }
+
+  const origW = decoded.w, origH = decoded.h;
+  let out;
+  try {
+    out = downscale(source, origW, origH, settings.longEdge);
+  } finally {
+    releaseCanvas(srcCanvas);
+    if (bitmap) bitmap.close();
+  }
+
+  const ctx = out.canvas.getContext("2d");
+
+  // Colour-convert on the small image, not the 48MP original.
+  if (decoded.isP3 && settings.p3) {
+    const id = ctx.getImageData(0, 0, out.w, out.h);
+    p3ToSrgbInPlace(id.data);
+    ctx.putImageData(id, 0, 0);
+  }
+
+  // JPEG has no alpha: composite onto white first, or transparency turns black.
+  if (kind === "png" || kind === "webp" || kind === "gif") {
+    ctx.globalCompositeOperation = "destination-over";
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, out.w, out.h);
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  let enc;
+  try {
+    enc = await encodeJpeg(out.canvas, settings.quality, settings.limitBytes);
+  } finally {
+    releaseCanvas(out.canvas);
+  }
+
+  // encodeJpeg may have shrunk further to meet a size cap — report what it did.
+  return { blob: enc.blob, origW, origH, outW: enc.w, outH: enc.h, kind };
+}
+
+/* =========================================================================
+   UI
+   ========================================================================= */
+const $ = id => document.getElementById(id);
+const els = {
+  drop: $("drop"), file: $("file"), list: $("list"), summary: $("summary"),
+  clear: $("clear"), zip: $("zip"), progress: $("progress"),
+  barFill: $("barFill"), progressLabel: $("progressLabel"),
+  longEdge: $("longEdge"), customWrap: $("customWrap"), customEdge: $("customEdge"),
+  quality: $("quality"), qualityOut: $("qualityOut"),
+  p3: $("p3"), limitOn: $("limitOn"), limitKB: $("limitKB")
+};
+
+const state = { items: [], runId: 0, running: false };
+let nextId = 1;
+
+function getSettings() {
+  const sel = els.longEdge.value;
+  const longEdge = sel === "custom"
+    ? Math.min(8000, Math.max(200, parseInt(els.customEdge.value, 10) || 2048))
+    : parseInt(sel, 10);
+  return {
+    longEdge,
+    quality: parseInt(els.quality.value, 10) / 100,
+    p3: els.p3.checked,
+    limitBytes: els.limitOn.checked
+      ? Math.max(50, parseInt(els.limitKB.value, 10) || 1000) * 1024
+      : 0
+  };
+}
+
+function formatBytes(n) {
+  if (n < 1024) return n + " B";
+  if (n < 1024 * 1024) return (n / 1024).toFixed(0) + " KB";
+  return (n / (1024 * 1024)).toFixed(1) + " MB";
+}
+function outputName(name) {
+  return name.replace(/\.[^./\\]+$/, "") + "_fb.jpg";
+}
+
+function addFiles(fileList) {
+  const incoming = Array.from(fileList).filter(f => f && f.size > 0);
+  if (!incoming.length) return;
+  for (const f of incoming) {
+    state.items.push({
+      id: nextId++, file: f, name: f.name, outName: outputName(f.name),
+      origSize: f.size, status: "pending",
+      blob: null, thumbUrl: null, error: null,
+      origW: 0, origH: 0, outW: 0, outH: 0
+    });
+  }
+  render();
+  runQueue();
+}
+
+function clearThumb(item) {
+  if (item.thumbUrl) { URL.revokeObjectURL(item.thumbUrl); item.thumbUrl = null; }
+}
+
+/** Re-run everything from the original Files — never re-shrink an output. */
+function reprocessAll() {
+  if (!state.items.length) return;
+  for (const item of state.items) {
+    clearThumb(item);
+    item.status = "pending"; item.blob = null; item.error = null;
+    item.outW = 0; item.outH = 0;
+  }
+  render();
+  runQueue();
+}
+
+async function runQueue() {
+  const myRun = ++state.runId;
+  if (state.running) return;         // the in-flight loop will see the new runId
+  state.running = true;
+
+  try {
+    const settings = getSettings();
+    for (const item of state.items) {
+      if (myRun !== state.runId) return;   // settings changed — restart
+      if (item.status !== "pending") continue;
+
+      item.status = "working";
+      updateProgress();
+
+      try {
+        const res = await processFile(item.file, settings);
+        if (myRun !== state.runId) return;
+        item.blob = res.blob;
+        item.origW = res.origW; item.origH = res.origH;
+        item.outW = res.outW;   item.outH = res.outH;
+        clearThumb(item);
+        item.thumbUrl = URL.createObjectURL(res.blob);
+        item.status = "done";
+      } catch (e) {
+        item.status = "error";
+        item.error = (e && e.message) || String(e);
+      }
+
+      render();
+      // Yield so the progress bar actually repaints between images.
+      await new Promise(r => setTimeout(r, 0));
+    }
+  } finally {
+    state.running = false;
+    updateProgress();
+    render();
+    // A settings change during the run bumped runId; pick the work back up.
+    if (state.items.some(i => i.status === "pending")) runQueue();
+  }
+}
+
+function updateProgress() {
+  const total = state.items.length;
+  const done = state.items.filter(i => i.status === "done" || i.status === "error").length;
+  const busy = state.items.some(i => i.status === "pending" || i.status === "working");
+  els.progress.classList.toggle("hidden", !busy || total === 0);
+  els.barFill.style.width = total ? (done / total * 100) + "%" : "0%";
+  els.progressLabel.textContent = `กำลังประมวลผล ${Math.min(done + 1, total)}/${total}`;
+}
+
+function render() {
+  const frag = document.createDocumentFragment();
+
+  for (const item of state.items) {
+    const card = document.createElement("div");
+    card.className = "card" + (item.status === "error" ? " error" : "");
+
+    const thumb = document.createElement("div");
+    thumb.className = "thumb";
+    if (item.thumbUrl) {
+      const img = document.createElement("img");
+      img.src = item.thumbUrl; img.alt = "";
+      thumb.appendChild(img);
+    } else if (item.status === "error") {
+      thumb.textContent = "!";
+    } else {
+      const sp = document.createElement("div");
+      sp.className = "spinner";
+      thumb.appendChild(sp);
+    }
+
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    const name = document.createElement("div");
+    name.className = "name";
+    name.textContent = item.name;
+    const dims = document.createElement("div");
+    dims.className = "dims";
+
+    if (item.status === "done") {
+      const from = document.createElement("span");
+      from.textContent = `${item.origW}×${item.origH} · ${formatBytes(item.origSize)}`;
+      const arrow = document.createElement("span");
+      arrow.textContent = "→";
+      const to = document.createElement("span");
+      to.className = "to";
+      to.textContent = `${item.outW}×${item.outH} · ${formatBytes(item.blob.size)}`;
+      dims.append(from, arrow, to);
+      const saved = Math.round((1 - item.blob.size / item.origSize) * 100);
+      if (saved !== 0) {
+        const badge = document.createElement("span");
+        // A flat or already-small image can grow when re-encoded — say so
+        // rather than quietly hiding it.
+        badge.className = saved > 0 ? "badge" : "badge up";
+        badge.textContent = saved > 0 ? `−${saved}%` : `+${-saved}%`;
+        dims.appendChild(badge);
+      }
+    } else if (item.status === "error") {
+      dims.textContent = item.error;
+    } else {
+      dims.textContent = item.status === "working" ? "กำลังประมวลผล…" : "รอคิว…";
+    }
+
+    meta.append(name, dims);
+
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    if (item.status === "done") {
+      const btn = document.createElement("button");
+      btn.className = "small";
+      btn.textContent = "ดาวน์โหลด";
+      btn.onclick = () => saveBlob(item.blob, item.outName);
+      actions.appendChild(btn);
+    }
+
+    card.append(thumb, meta, actions);
+    frag.appendChild(card);
+  }
+
+  els.list.replaceChildren(frag);
+
+  const done = state.items.filter(i => i.status === "done");
+  const errs = state.items.filter(i => i.status === "error").length;
+  if (state.items.length) {
+    const before = state.items.reduce((a, i) => a + i.origSize, 0);
+    const after = done.reduce((a, i) => a + i.blob.size, 0);
+    let s = `${done.length}/${state.items.length} รูป`;
+    if (done.length) s += ` · ${formatBytes(before)} → ${formatBytes(after)}`;
+    if (errs) s += ` · ผิดพลาด ${errs}`;
+    els.summary.textContent = s;
+  } else {
+    els.summary.textContent = "";
+  }
+
+  els.clear.disabled = state.items.length === 0;
+  els.zip.disabled = done.length === 0;
+}
+
+function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+async function downloadZip() {
+  const done = state.items.filter(i => i.status === "done");
+  if (!done.length) return;
+  const btn = els.zip;
+  const label = btn.textContent;
+  btn.disabled = true; btn.textContent = "กำลังสร้าง .zip…";
+  try {
+    await loadScript(JSZIP_URL);
+    const zip = new window.JSZip();
+    const used = new Set();
+    for (const item of done) {
+      let name = item.outName, n = 2;
+      while (used.has(name)) name = item.outName.replace(/\.jpg$/, `_${n++}.jpg`);
+      used.add(name);
+      zip.file(name, item.blob);
+    }
+    // JPEGs are already compressed — STORE avoids a pointless second pass.
+    const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
+    saveBlob(blob, "facebook-photos.zip");
+  } catch (e) {
+    alert("สร้าง ZIP ไม่สำเร็จ: " + ((e && e.message) || e));
+  } finally {
+    btn.textContent = label;
+    btn.disabled = false;
+  }
+}
+
+/* ---------- events ---------- */
+els.drop.addEventListener("click", () => els.file.click());
+els.drop.addEventListener("keydown", e => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); els.file.click(); }
+});
+els.file.addEventListener("change", () => { addFiles(els.file.files); els.file.value = ""; });
+
+["dragenter", "dragover"].forEach(ev =>
+  els.drop.addEventListener(ev, e => { e.preventDefault(); els.drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(ev =>
+  els.drop.addEventListener(ev, e => { e.preventDefault(); els.drop.classList.remove("over"); }));
+els.drop.addEventListener("drop", e => {
+  if (e.dataTransfer && e.dataTransfer.files) addFiles(e.dataTransfer.files);
+});
+// Dropping anywhere else must not make the browser navigate to the file.
+window.addEventListener("dragover", e => e.preventDefault());
+window.addEventListener("drop", e => e.preventDefault());
+
+document.addEventListener("paste", e => {
+  if (!e.clipboardData) return;
+  const files = Array.from(e.clipboardData.files || []);
+  if (files.length) { e.preventDefault(); addFiles(files); }
+});
+
+let debounce = null;
+function onSettingChange() {
+  clearTimeout(debounce);
+  debounce = setTimeout(reprocessAll, 350);
+}
+
+els.longEdge.addEventListener("change", () => {
+  els.customWrap.classList.toggle("hidden", els.longEdge.value !== "custom");
+  onSettingChange();
+});
+els.customEdge.addEventListener("input", onSettingChange);
+els.quality.addEventListener("input", () => { els.qualityOut.textContent = els.quality.value; });
+els.quality.addEventListener("change", onSettingChange);
+els.p3.addEventListener("change", onSettingChange);
+els.limitOn.addEventListener("change", () => {
+  els.limitKB.disabled = !els.limitOn.checked;
+  onSettingChange();
+});
+els.limitKB.addEventListener("input", () => { if (els.limitOn.checked) onSettingChange(); });
+
+els.clear.addEventListener("click", () => {
+  state.runId++;                       // stop any in-flight work
+  state.items.forEach(clearThumb);
+  state.items = [];
+  render();
+  updateProgress();
+});
+els.zip.addEventListener("click", downloadZip);
+
+render();
+</script>
+</body>
+</html>
